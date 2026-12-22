@@ -36,6 +36,7 @@ use Computer as GlpiComputer;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\Exception\Http\BadRequestHttpException;
 use Glpi\Http\RedirectResponse;
+use GlpiPlugin\Carbon\CarbonEmission;
 use GlpiPlugin\Carbon\Controller\UsageImpactController;
 use GlpiPlugin\Carbon\Dependency\Resolver;
 use GlpiPlugin\Carbon\Impact\History\Computer as ComputerHistory;
@@ -54,17 +55,23 @@ final class UsageImpactControllerTest extends DbTestCase
     {
         $this->login('glpi', 'glpi');
 
+        Resolver::set(UsageImpact::class, $usage_impact_mock = $this->createMock(UsageImpact::class));
+        Resolver::set(CarbonEmission::class, $carbon_emission_mock = $this->createMock(CarbonEmission::class));
+        $usage_impact_mock->expects($this->once())
+            ->method('truncate')->willReturn(true);
+        $carbon_emission_mock->expects($this->once())
+            ->method('truncate')->willReturn(true);
+
         $response = (new UsageImpactController())->handle(
             Request::create('/', 'POST', ['reset_all' => '1'])
         );
 
         $this->assertInstanceOf(RedirectResponse::class, $response);
         $this->assertSame(Html::getBackUrl(), $response->getTargetUrl());
-        $this->assertSame(
-            [__('All usage impact data has been reset.', 'carbon')],
-            $_SESSION['MESSAGE_AFTER_REDIRECT'][INFO]
+        $this->assertEquals(
+            'All usage impact data has been reset.',
+            $this->getSessionMessage()
         );
-        $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
     }
 
     public function test_handle_rejects_unknown_action(): void
@@ -163,6 +170,64 @@ final class UsageImpactControllerTest extends DbTestCase
         $this->assertCount(1, $_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR]);
         $this->assertEquals('Missing arguments in the request.', $this->getSessionMessage());
         $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
+
+        $response = $this->callPrivateMethod(
+            new UsageImpactController(),
+            'calculate',
+            Request::create('/', 'POST', [
+                'itemtype' => GlpiComputer::class
+            ])
+        );
+
+        $this->assertInstanceOf(RedirectResponse::class, $response);
+        $this->assertCount(1, $_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR]);
+        $this->assertEquals('Missing arguments in the request.', $this->getSessionMessage());
+        $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
+
+        $response = $this->callPrivateMethod(
+            new UsageImpactController(),
+            'calculate',
+            Request::create('/', 'POST', [
+                'items_id' => GlpiComputer::class
+            ])
+        );
+
+        $this->assertInstanceOf(RedirectResponse::class, $response);
+        $this->assertCount(1, $_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR]);
+        $this->assertEquals('Missing arguments in the request.', $this->getSessionMessage());
+    }
+
+    public function test_calculate_denies_when_itemtype_is_invalid()
+    {
+        $this->login('glpi', 'glpi');
+
+        $response = $this->callPrivateMethod(
+            new UsageImpactController(),
+            'calculate',
+            Request::create('/', 'POST', [
+                'itemtype' => 'UnknownAsset',
+                'items_id' => 42,
+            ])
+        );
+
+        $this->assertCount(1, $_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR]);
+        $this->assertEquals('Bad arguments.', $this->getSessionMessage());
+    }
+
+    public function test_calculate_denies_when_item_cannot_be_updated()
+    {
+        $glpi_computer = $this->createItem(GlpiComputer::class);
+        $_SESSION['glpiactiveprofile'][GlpiComputer::$rightname] = READ;
+
+        $this->expectException(AccessDeniedHttpException::class);
+        $response = $this->callPrivateMethod(
+            new UsageImpactController(),
+            'calculate',
+            Request::create('/', 'POST', [
+                'itemtype' => get_class($glpi_computer),
+                'items_id' => $glpi_computer->getID(),
+            ])
+        );
     }
 
     public function test_reset_rejects_invalid_asset_type(): void
@@ -179,7 +244,6 @@ final class UsageImpactControllerTest extends DbTestCase
         $this->assertInstanceOf(RedirectResponse::class, $response);
         $this->assertCount(1, $_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR]);
         $this->assertEquals('Bad arguments.', $this->getSessionMessage());
-        $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
     }
 
     public function test_reset_succeeds(): void

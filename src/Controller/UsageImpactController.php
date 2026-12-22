@@ -101,8 +101,8 @@ class UsageImpactController extends AbstractController
 
     private function resetAll(): Response
     {
-        $usage_impact = new UsageImpact();
-        $usage_ghg_impact = new CarbonEmission();
+        $usage_impact = $this->Resolve(UsageImpact::class);
+        $usage_ghg_impact = $this->Resolve(CarbonEmission::class);
         if (!UsageImpact::canPurge() || !CarbonEmission::canPurge()) {
             Session::addMessageAfterRedirect(__('Reset denied.', 'carbon'), false, ERROR);
             return new RedirectResponse(Html::getBackUrl());

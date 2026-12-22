@@ -269,9 +269,34 @@ final class EmbodiedImpactControllerTest extends DbTestCase
         $this->assertInstanceOf(RedirectResponse::class, $response);
         $this->assertCount(1, $_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR]);
         $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
+
+        $response = $this->callPrivateMethod(
+            new EmbodiedImpactController(),
+            'calculate',
+            Request::create('/', 'POST', [
+                'itemtype' => GlpiComputer::class
+            ])
+        );
+
+        $this->assertInstanceOf(RedirectResponse::class, $response);
+        $this->assertCount(1, $_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR]);
+        $this->assertEquals('Missing arguments in the request.', $this->getSessionMessage());
+        $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
+
+        $response = $this->callPrivateMethod(
+            new EmbodiedImpactController(),
+            'calculate',
+            Request::create('/', 'POST', [
+                'items_id' => GlpiComputer::class
+            ])
+        );
+
+        $this->assertInstanceOf(RedirectResponse::class, $response);
+        $this->assertCount(1, $_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR]);
+        $this->assertEquals('Missing arguments in the request.', $this->getSessionMessage());
     }
 
-    public function test_calculate_rejects_invalid_asset_type(): void
+    public function test_calculate_denies_when_itemtype_is_invalid(): void
     {
         $this->login('glpi', 'glpi');
 
@@ -284,6 +309,21 @@ final class EmbodiedImpactControllerTest extends DbTestCase
 
         $this->assertInstanceOf(RedirectResponse::class, $response);
         $this->assertCount(1, $_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR]);
-        $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
+    }
+
+    public function test_calculate_denies_when_item_cannot_be_updated()
+    {
+        $glpi_computer = $this->createItem(GlpiComputer::class);
+        $_SESSION['glpiactiveprofile'][GlpiComputer::$rightname] = READ;
+
+        $this->expectException(AccessDeniedHttpException::class);
+        $response = $this->callPrivateMethod(
+            new EmbodiedImpactController(),
+            'calculate',
+            Request::create('/', 'POST', [
+                'itemtype' => get_class($glpi_computer),
+                'items_id' => $glpi_computer->getID(),
+            ])
+        );
     }
 }
