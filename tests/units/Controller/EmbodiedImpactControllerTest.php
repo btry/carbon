@@ -52,17 +52,21 @@ final class EmbodiedImpactControllerTest extends DbTestCase
     {
         $this->login('glpi', 'glpi');
 
+        Resolver::set(EmbodiedImpact::class, $embodied_impact_mock = $this->createMock(EmbodiedImpact::class));
+        $embodied_impact_mock->expects($this->once())
+            ->method('truncate')
+            ->willReturn(true);
+
         $response = (new EmbodiedImpactController())->handle(
             Request::create('/', 'POST', ['reset_all' => '1'])
         );
 
         $this->assertInstanceOf(RedirectResponse::class, $response);
         $this->assertSame(Html::getBackUrl(), $response->getTargetUrl());
-        $this->assertSame(
-            [__('All embodied impact data has been reset.', 'carbon')],
-            $_SESSION['MESSAGE_AFTER_REDIRECT'][INFO]
+        $this->assertEquals(
+            'All embodied impact data has been reset.',
+            $this->getSessionMessage()
         );
-        $_SESSION['MESSAGE_AFTER_REDIRECT'] = [];
     }
 
     public function test_handle_rejects_unknown_action(): void

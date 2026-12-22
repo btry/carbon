@@ -98,7 +98,7 @@ class EmbodiedImpactController extends AbstractController
 
     private function resetAll(): Response
     {
-        $embodied_impact = new EmbodiedImpact();
+        $embodied_impact = $this->resolve(EmbodiedImpact::class);
         if (!EmbodiedImpact::canPurge()) {
             Session::addMessageAfterRedirect(__('Reset denied.', 'carbon'), false, ERROR);
             return new RedirectResponse(Html::getBackUrl());
